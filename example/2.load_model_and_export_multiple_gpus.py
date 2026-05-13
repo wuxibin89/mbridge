@@ -119,6 +119,20 @@ def main():
         "--save_path", type=str, default=None, help="Path to save weights"
     )
     parser.add_argument(
+        "--num_layers_in_first_pipeline_stage",
+        type=int,
+        default=None,
+        help="Number of transformer layers in the first pipeline stage "
+        "(uneven PP partition). Defaults to None (even split).",
+    )
+    parser.add_argument(
+        "--num_layers_in_last_pipeline_stage",
+        type=int,
+        default=None,
+        help="Number of transformer layers in the last pipeline stage "
+        "(uneven PP partition). Defaults to None (even split).",
+    )
+    parser.add_argument(
         "--max_tokens",
         type=int,
         default=10,
@@ -143,7 +157,42 @@ def main():
     hf_model_path = args.model_path
     hf_model_path = copy_to_local(src=hf_model_path, cache_dir=None, use_shm=False)
     print(f"rank{torch.distributed.get_rank()}: start loading model")
-    bridge = AutoBridge.from_pretrained(hf_model_path)
+    bridge = AutoBridge.from_pretrained(
+        hf_model_path, trust_remote_code=args.trust_remote_code
+    )
+    if (
+        args.num_layers_in_first_pipeline_stage is not None
+        or args.num_layers_in_last_pipeline_stage is not None
+    ):
+        assert args.pp > 1, (
+            "num_layers_in_first/last_pipeline_stage requires pp > 1, "
+            f"got pp={args.pp}"
+        )
+        # Validate the partition adds up to total layers across all PP stages.
+        hf_config = bridge.hf_config
+        num_layers = getattr(
+            hf_config,
+            "num_hidden_layers",
+            getattr(getattr(hf_config, "text_config", None), "num_hidden_layers", None),
+        )
+        first = args.num_layers_in_first_pipeline_stage
+        last = args.num_layers_in_last_pipeline_stage
+        if num_layers is not None and first is not None and last is not None:
+            middle_stages = args.pp - 2
+            remaining = num_layers - first - last
+            assert middle_stages >= 0 and remaining >= 0, (
+                f"Invalid partition: num_layers={num_layers}, pp={args.pp}, "
+                f"first={first}, last={last}"
+            )
+            if middle_stages > 0:
+                assert remaining % middle_stages == 0, (
+                    f"Remaining layers {remaining} cannot be evenly split across "
+                    f"{middle_stages} middle pipeline stages"
+                )
+        bridge.set_extra_args(
+            num_layers_in_first_pipeline_stage=first,
+            num_layers_in_last_pipeline_stage=last,
+        )
     model = bridge.get_model(post_model_creation_callbacks=[])
     print(
         f"rank{torch.distributed.get_rank()}: start loading weights from {hf_model_path}"
