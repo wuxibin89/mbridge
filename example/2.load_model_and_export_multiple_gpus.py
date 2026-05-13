@@ -18,7 +18,7 @@ from mbridge.utils.post_creation_callbacks import freeze_moe_router, make_value_
 def init_distributed(tp=1, pp=1, cp=1, vpp=1, ep=1, etp=None):
     """Initialize distributed environment"""
     torch.distributed.init_process_group("nccl")
-    torch.cuda.set_device(torch.distributed.get_rank())
+    torch.cuda.set_device(int(os.environ["LOCAL_RANK"]))
     if pp <= 1:
         vpp = None
     mpu.initialize_model_parallel(
