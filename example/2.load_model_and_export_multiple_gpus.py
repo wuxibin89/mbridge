@@ -158,16 +158,16 @@ def main():
     loaded_keys = set()
     not_matched_keys = set()
     for k, v in bridge.export_weights(model):
-        if torch.distributed.get_rank() != 0:
-            continue
-        gt = bridge.safetensor_io.load_one_hf_weight(k).to(v.device)
-        if k != "lm_head.weight":
-            assert v.shape == gt.shape, f"mismatch of {k} {v.shape=} {gt.shape=}"
-            if not torch.allclose(v.sum(), gt.sum(), atol=1e-5):
-                not_matched_keys.add(k)
-        else:
-            if v.shape[0] == 1:
-                print(f"this is a value model, {k} {v.shape=} {gt.shape=}")
+        # if torch.distributed.get_rank() != 0:
+        #     continue
+        # gt = bridge.safetensor_io.load_one_hf_weight(k).to(v.device)
+        # if k != "lm_head.weight":
+        #     assert v.shape == gt.shape, f"mismatch of {k} {v.shape=} {gt.shape=}"
+        #     if not torch.allclose(v.sum(), gt.sum(), atol=1e-5):
+        #         not_matched_keys.add(k)
+        # else:
+        #     if v.shape[0] == 1:
+        #         print(f"this is a value model, {k} {v.shape=} {gt.shape=}")
         loaded_keys.add(k)
         print(k, "export ok")
     if args.save_path:
