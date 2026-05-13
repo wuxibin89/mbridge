@@ -9,6 +9,7 @@ import torch
 from megatron.core import parallel_state as mpu
 from megatron.core.tensor_parallel.random import model_parallel_cuda_manual_seed
 from transformers import AutoTokenizer
+from verl.utils.fs import copy_to_local
 
 from mbridge import AutoBridge
 from mbridge.utils.post_creation_callbacks import freeze_moe_router, make_value_model
@@ -140,6 +141,7 @@ def main():
 
     # Load model
     hf_model_path = args.model_path
+    hf_model_path = copy_to_local(src=hf_model_path, cache_dir=None, use_shm=False)
     print(f"rank{torch.distributed.get_rank()}: start loading model")
     bridge = AutoBridge.from_pretrained(hf_model_path)
     model = bridge.get_model(post_model_creation_callbacks=[])
